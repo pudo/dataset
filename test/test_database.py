@@ -21,7 +21,8 @@ def test_database_url_query_string(db):
 
 
 def test_tables(db, table):
-    assert "weather" in db.tables, db.tables
+    tables = db.tables
+    assert tables.count("weather") == 1, tables
 
 
 def test_contains(db, table):
