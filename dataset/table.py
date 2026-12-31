@@ -296,10 +296,19 @@ class Table:
 
         chunk: list[MutableRow] = []
         columns: list[str] = []
-        for index, row in enumerate(rows):
-            columns.extend(
-                col for col in row if (col not in columns) and (col not in keys)
-            )
+        for row in rows:
+            row_columns = [col for col in row if col not in keys]
+            if not row_columns:
+                # Nothing to update besides the keys.
+                continue
+
+            # Every row in a statement gets the same columns set, so start a new
+            # one when they change. Otherwise, columns missing from a row would
+            # be overwritten with NULL.
+            if chunk and (len(chunk) == chunk_size or set(row_columns) != set(columns)):
+                self._update_chunk(chunk, columns, keys)
+                chunk = []
+            columns = row_columns
 
             # bindparam requires names to not conflict (cannot be "id" for id)
             row_ = dict(row)
@@ -308,17 +317,21 @@ class Table:
                 row_.pop(key)
             chunk.append(row_)
 
-            # Update when chunk_size is fulfilled or this is the last row
-            if len(chunk) == chunk_size or index == len(rows) - 1:
-                cl = [self.table.c[k] == bindparam(f"_{k}") for k in keys]
-                stmt = (
-                    self.table.update()
-                    .where(and_(True, *cl))
-                    .values({col: bindparam(col, required=False) for col in columns})
-                )
-                self.db.executable.execute(stmt, chunk)
-                self.db._auto_commit()
-                chunk = []
+        if chunk:
+            self._update_chunk(chunk, columns, keys)
+
+    def _update_chunk(
+        self, chunk: list[MutableRow], columns: list[str], keys: list[str]
+    ) -> None:
+        """Update rows which all have the same ``columns`` in one statement."""
+        cl = [self.table.c[k] == bindparam(f"_{k}") for k in keys]
+        stmt = (
+            self.table.update()
+            .where(and_(True, *cl))
+            .values({col: bindparam(col) for col in columns})
+        )
+        self.db.executable.execute(stmt, chunk)
+        self.db._auto_commit()
 
     def upsert(
         self,

@@ -321,6 +321,25 @@ def test_update_many(db):
     assert tbl.find_one(id=1)["temp"] == tbl.find_one(id=3)["temp"]
 
 
+@pytest.mark.parametrize("chunk_size", [1, 2, 1000])
+def test_update_many_different_columns(db, chunk_size):
+    tbl = db["update_many_different_columns"]
+    tbl.insert_many([{"a": 10, "b": 10}, {"a": 20, "b": 20}, {"a": 30, "b": 30}])
+    rows = [
+        {"id": 1, "a": 11},
+        {"id": 2, "b": 22},
+        {"id": 3},
+        {"b": 12, "id": 1, "a": 12},
+        {"id": 1, "a": 13},
+    ]
+    tbl.update_many(rows, "id", chunk_size=chunk_size)
+
+    # Columns missing from a row are left alone, and later rows win.
+    assert tbl.find_one(id=1) == {"id": 1, "a": 13, "b": 12}
+    assert tbl.find_one(id=2) == {"id": 2, "a": 20, "b": 22}
+    assert tbl.find_one(id=3) == {"id": 3, "a": 30, "b": 30}
+
+
 def test_chunked_update(db):
     tbl = db["update_many_test"]
     tbl.insert_many(
