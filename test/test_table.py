@@ -342,6 +342,17 @@ def test_chunked_update(db):
     assert tbl.find_one(id=2)["location"] == tbl.find_one(id=3)["location"] == "asdf"
 
 
+def test_chunked_update_keeps_order(db):
+    tbl = db["chunked_update_order"]
+    tbl.insert({"qty": 0, "price": 0})
+
+    with chunked.ChunkedUpdate(tbl, ["id"]) as updater:
+        updater.update({"id": 1, "qty": 5, "price": 100})
+        updater.update({"id": 1, "qty": 9})
+
+    assert tbl.find_one(id=1) == {"id": 1, "qty": 9, "price": 100}
+
+
 def test_upsert_many(db):
     # Also tests updating on records with different attributes
     tbl = db["upsert_many_test"]

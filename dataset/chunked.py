@@ -104,7 +104,7 @@ class ChunkedUpdate(_Chunker):
     def flush(self) -> None:
         if self.callback is not None:
             self.callback(self.queue)
-        self.queue.sort(key=dict.keys)
+        # Only group consecutive items, so that updates are applied in order.
         for _fields, items in itertools.groupby(self.queue, key=dict.keys):
             self.table.update_many(list(items), self.keys)
         super().flush()
