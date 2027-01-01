@@ -289,6 +289,16 @@ def test_insert_many(table):
     assert len(table) == len(data) + 6, (len(table), len(data))
 
 
+def test_insert_many_sparse_rows(db):
+    table = db["sparse"]
+    rows = [{"value": None}, {"extra": 2}, {"value": 3}]
+    table.insert_many(rows, chunk_size=2)
+
+    assert table.columns == ["id", "value", "extra"]
+    assert isinstance(table.table.c.value.type, db.types.text)
+    assert [row["extra"] for row in table.find(order_by="id")] == [None, 2, None]
+
+
 def test_chunked_insert(table):
     data = TEST_DATA * 100
     with chunked.ChunkedInsert(table) as chunk_tbl:
